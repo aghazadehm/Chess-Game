@@ -1,0 +1,25 @@
+@page "/"
+@using Chess.Blazor.Server.Components
+
+<PageTitle>Chess Game</PageTitle>
+
+<link rel="stylesheet" href="css/chess.css" />
+
+<div class="home-container">
+    <h1 style="font-size: 3rem; margin-bottom: 8px;">♟️ Chess Game</h1>
+    <p style="font-size: 1.2rem; color: #666;">Choose your game mode</p>
+
+    <div class="mode-cards">
+        <a href="/local" class="mode-card">
+            <div class="icon">🎮</div>
+            <h2>Local Game</h2>
+            <p>Two players, one screen. Play offline with a friend.</p>
+        </a>
+
+        <a href="/online" class="mode-card">
+            <div class="icon">🌐</div>
+            <h2>Online Game</h2>
+            <p>Play over the network with someone on another computer.</p>
+        </a>
+    </div>
+</div>

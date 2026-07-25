@@ -1,0 +1,373 @@
+@page "/online"
+@rendermode InteractiveServer
+@using Chess.Blazor.Server.Components
+@using Chess.Blazor.Server.Models
+@using Chess.Blazor.Server.Services
+@using Chess.Domain.Enums
+@using Chess.Domain.ValueObjects
+@inject OnlineChessGameService GameService
+@implements IAsyncDisposable
+
+<PageTitle>Online Game - Chess</PageTitle>
+<link rel="stylesheet" href="css/chess.css" />
+
+<div class="chess-container">
+    <div class="chess-board-wrapper">
+        @if (GameService.CurrentState is null)
+        {
+            <div style="padding: 60px; text-align: center; color: white;">
+                <p style="font-size: 1.3rem;">No active game</p>
+                <p>Use the panel on the right to create or join a game.</p>
+            </div>
+        }
+        else
+        {
+            <ChessBoard Board="boardView"
+                        OnSquareClicked="HandleSquareClick"
+                        FlipBoard="@(GameService.PlayerColor == Color.Black)" />
+        }
+    </div>
+
+    <div class="chess-side-panel">
+        @if (!GameService.IsConnected)
+        {
+            <div class="chess-card">
+                <h3>Connect to Server</h3>
+                <div class="connection-form">
+                    <label>Backend URL:</label>
+                    <input @bind="backendUrl" placeholder="http://192.168.1.100:5000" />
+                    <button class="btn btn-primary" @onclick="ConnectAsync">Connect</button>
+                </div>
+                @if (!string.IsNullOrEmpty(connectionError))
+                {
+                    <p style="color: #c62828; margin-top: 12px;">@connectionError</p>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="chess-card">
+                <div class="connection-status connected">
+                    ✓ Connected to server
+                </div>
+
+                @if (GameService.GameId is null)
+                {
+                    <div style="margin-top: 16px;">
+                        <button class="btn btn-primary" @onclick="CreateGameAsync" style="width: 100%; margin-bottom: 8px;">
+                            Create New Game
+                        </button>
+
+                        <hr style="margin: 16px 0; border: none; border-top: 1px solid #eee;" />
+
+                        <label>Join existing game by ID:</label>
+                        <input @bind="joinGameId" placeholder="Game GUID" style="width: 100%; margin-top: 8px; padding: 8px;" />
+                        <button class="btn btn-secondary" @onclick="JoinGameAsync" style="width: 100%; margin-top: 8px;">
+                            Join Game
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div style="margin-top: 12px;">
+                        <p><strong>Game ID:</strong><br />
+                            <code style="font-size: 0.9rem; word-break: break-all;">@GameService.GameId</code>
+                        </p>
+                        <p>Share this ID with your opponent so they can join.</p>
+                        <p>You are playing as <strong>@(GameService.PlayerColor.ToString())</strong>.</p>
+
+                        @if (IsGameEnded())
+                        {
+                            <button class="btn btn-primary" @onclick="LeaveGame" style="width: 100%; margin-top: 12px;">
+                                Leave Finished Game
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        }
+
+        @if (GameService.CurrentState is not null)
+        {
+            <GameInfo Info="gameInfo" />
+            <MoveHistory Info="gameInfo" />
+
+            <div class="chess-card">
+                <h3>Actions</h3>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button class="btn btn-secondary" @onclick="OfferDrawAsync"
+                            disabled="@(!IsGameActive())">Offer Draw</button>
+                    <button class="btn btn-danger" @onclick="() => ResignAsync(GetMyColor())"
+                            disabled="@(!IsGameActive())">Resign</button>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="chess-card" style="background: #ffebee; color: #c62828;">
+                @errorMessage
+            </div>
+        }
+
+        <a href="/" class="btn btn-secondary" style="text-align: center; text-decoration: none; display: inline-block;">← Back to Menu</a>
+    </div>
+</div>
+
+<PromotionDialog IsVisible="showPromotion"
+                 Color="promotionColor"
+                 OnPieceSelected="HandlePromotionSelected" />
+
+<GameOverDialog IsVisible="showGameOver"
+                Title="@gameOverTitle"
+                Description="@(gameInfo.ResultDescription ?? "")"
+                OnNewGame="LeaveGame" />
+
+@code {
+    private BoardViewModel boardView = new();
+    private GameInfoViewModel gameInfo = new();
+    private string? selectedSquare;
+    private List<string> validMoves = new();
+    private string? errorMessage;
+
+    // Promotion state
+    private bool showPromotion;
+    private Color promotionColor;
+    private string? pendingMoveFrom;
+    private string? pendingMoveTo;
+
+    // Game over state
+    private bool showGameOver;
+    private string gameOverTitle = "Game Over";
+
+    private string backendUrl = "http://localhost:5000";
+    private string joinGameId = "";
+    private string? connectionError;
+
+    protected override void OnInitialized()
+    {
+        GameService.OnGameChanged += RefreshState;
+        GameService.OnError += HandleError;
+    }
+
+    private async Task ConnectAsync()
+    {
+        connectionError = null;
+        await GameService.ConnectAsync(backendUrl);
+    }
+
+    private async Task CreateGameAsync()
+    {
+        await GameService.CreateGameAsync("Player");
+    }
+
+    private async Task JoinGameAsync()
+    {
+        if (Guid.TryParse(joinGameId, out var gameId))
+        {
+            await GameService.JoinGameAsync(gameId, "Player");
+        }
+        else
+        {
+            connectionError = "Invalid game ID format.";
+        }
+    }
+
+    private void RefreshState()
+    {
+        boardView = GameService.GetBoardView();
+
+        gameInfo = new GameInfoViewModel();
+        if (GameService.CurrentState is not null)
+        {
+            gameInfo.Status = GameService.CurrentState.Status;
+            gameInfo.CurrentTurn = GameService.CurrentState.CurrentTurn;
+            gameInfo.MoveNumber = GameService.CurrentState.FullMoveNumber;
+            gameInfo.ResultDescription = GameService.CurrentState.ResultDescription;
+
+            for (int i = 0; i < GameService.CurrentState.MoveHistory.Count; i += 2)
+            {
+                var entry = new MoveHistoryEntry
+                {
+                    MoveNumber = (i / 2) + 1,
+                    WhiteMove = $"{GameService.CurrentState.MoveHistory[i].From}-{GameService.CurrentState.MoveHistory[i].To}"
+                };
+                if (i + 1 < GameService.CurrentState.MoveHistory.Count)
+                    entry.BlackMove = $"{GameService.CurrentState.MoveHistory[i + 1].From}-{GameService.CurrentState.MoveHistory[i + 1].To}";
+                gameInfo.MoveHistory.Add(entry);
+            }
+
+            // Check if game is over
+            if (IsGameEnded() && !showGameOver)
+            {
+                showGameOver = true;
+                gameOverTitle = gameInfo.Status switch
+                {
+                    GameStatus.Checkmate => "Checkmate!",
+                    GameStatus.Stalemate => "Stalemate!",
+                    GameStatus.Draw => "Draw!",
+                    GameStatus.Resigned => "Game Over",
+                    _ => "Game Over"
+                };
+            }
+        }
+
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleError(string error)
+    {
+        errorMessage = error;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleSquareClick(SquareViewModel square)
+    {
+        // Ignore clicks when there is no active game or it's not our turn.
+        if (!IsGameActive() || !IsMyTurn())
+            return;
+
+        errorMessage = null;
+        var algebraic = square.Algebraic;
+
+        if (selectedSquare is not null)
+        {
+            if (selectedSquare == algebraic)
+            {
+                selectedSquare = null;
+                validMoves.Clear();
+                ClearHighlights();
+                StateHasChanged();
+                return;
+            }
+
+            if (validMoves.Contains(algebraic))
+            {
+                await AttemptMove(selectedSquare, algebraic);
+                return;
+            }
+
+            if (square.Piece is not null && square.Piece.Color == GetMyColor())
+            {
+                await SelectSquare(algebraic);
+                return;
+            }
+
+            selectedSquare = null;
+            validMoves.Clear();
+            ClearHighlights();
+            StateHasChanged();
+            return;
+        }
+
+        if (square.Piece is not null && square.Piece.Color == GetMyColor())
+        {
+            await SelectSquare(algebraic);
+        }
+    }
+
+    private async Task SelectSquare(string algebraic)
+    {
+        selectedSquare = algebraic;
+        validMoves = await GameService.GetValidMovesAsync(algebraic);
+        UpdateHighlights();
+        StateHasChanged();
+    }
+
+    private async Task AttemptMove(string from, string to)
+    {
+        // Check if this is a pawn promotion move
+        var fromSquare = boardView.GetSquare(from);
+        var isPawnPromotion = fromSquare.Piece?.Type == PieceType.Pawn &&
+            ((fromSquare.Piece.Color == Color.White && to[1] == '8') ||
+             (fromSquare.Piece.Color == Color.Black && to[1] == '1'));
+
+        if (isPawnPromotion)
+        {
+            // Show promotion dialog
+            pendingMoveFrom = from;
+            pendingMoveTo = to;
+            promotionColor = fromSquare.Piece!.Color;
+            showPromotion = true;
+            StateHasChanged();
+            return;
+        }
+
+        await ExecuteMoveAsync(from, to, null);
+    }
+
+    private async Task HandlePromotionSelected(PieceType piece)
+    {
+        showPromotion = false;
+        if (pendingMoveFrom is not null && pendingMoveTo is not null)
+        {
+            await ExecuteMoveAsync(pendingMoveFrom, pendingMoveTo, piece);
+        }
+        pendingMoveFrom = null;
+        pendingMoveTo = null;
+    }
+
+    private async Task ExecuteMoveAsync(string from, string to, PieceType? promotionPiece)
+    {
+        await GameService.MakeMoveAsync(from, to, promotionPiece);
+        selectedSquare = null;
+        validMoves.Clear();
+        ClearHighlights();
+    }
+
+    private void UpdateHighlights()
+    {
+        ClearHighlights();
+        if (selectedSquare is not null)
+        {
+            var sq = boardView.GetSquare(selectedSquare);
+            sq.IsSelected = true;
+        }
+        foreach (var move in validMoves)
+        {
+            boardView.GetSquare(move).IsValidMoveTarget = true;
+        }
+    }
+
+    private void ClearHighlights()
+    {
+        foreach (var sq in boardView.Squares)
+        {
+            sq.IsSelected = false;
+            sq.IsValidMoveTarget = false;
+        }
+    }
+
+    private Color GetCurrentTurn() => gameInfo.CurrentTurn;
+    private Color GetMyColor() => GameService.PlayerColor ?? Color.White;
+    private bool IsMyTurn() => GameService.PlayerColor is not null && gameInfo.CurrentTurn == GameService.PlayerColor;
+    private bool IsGameActive() => gameInfo.Status is GameStatus.InProgress or GameStatus.Check;
+    private bool IsGameEnded() => gameInfo.Status is GameStatus.Checkmate
+        or GameStatus.Stalemate or GameStatus.Draw or GameStatus.Resigned;
+
+    private void LeaveGame()
+    {
+        GameService.LeaveGame();
+        showGameOver = false;
+        selectedSquare = null;
+        validMoves.Clear();
+        ClearHighlights();
+    }
+
+    private async Task OfferDrawAsync()
+    {
+        await GameService.OfferDrawAsync();
+    }
+
+    private async Task ResignAsync(Color color)
+    {
+        await GameService.ResignAsync(color);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        GameService.OnGameChanged -= RefreshState;
+        GameService.OnError -= HandleError;
+        await GameService.DisposeAsync();
+    }
+}

@@ -1,0 +1,24 @@
+@if (IsVisible)
+{
+    <div class="game-over-overlay">
+        <div class="game-over-dialog">
+            <h2>@Title</h2>
+            <p>@Description</p>
+            <button class="btn btn-primary btn-large" @onclick="OnNewGame">New Game</button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public bool IsVisible { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = "Game Over";
+
+    [Parameter]
+    public string Description { get; set; } = "";
+
+    [Parameter]
+    public EventCallback OnNewGame { get; set; }
+}

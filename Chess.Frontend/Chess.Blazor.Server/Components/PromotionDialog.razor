@@ -1,0 +1,48 @@
+@using Chess.Domain.Enums
+
+@if (IsVisible)
+{
+    <div class="promotion-overlay">
+        <div class="promotion-dialog">
+            <h3>Choose promotion piece</h3>
+            <div class="promotion-options">
+                <div class="promotion-option" @onclick="() => OnSelect(PieceType.Queen)">
+                    <span class="@(Color == Color.White ? "white-piece" : "black-piece") chess-piece">
+                        @(Color == Color.White ? "♕" : "♛")
+                    </span>
+                </div>
+                <div class="promotion-option" @onclick="() => OnSelect(PieceType.Rook)">
+                    <span class="@(Color == Color.White ? "white-piece" : "black-piece") chess-piece">
+                        @(Color == Color.White ? "♖" : "♜")
+                    </span>
+                </div>
+                <div class="promotion-option" @onclick="() => OnSelect(PieceType.Bishop)">
+                    <span class="@(Color == Color.White ? "white-piece" : "black-piece") chess-piece">
+                        @(Color == Color.White ? "♗" : "♝")
+                    </span>
+                </div>
+                <div class="promotion-option" @onclick="() => OnSelect(PieceType.Knight)">
+                    <span class="@(Color == Color.White ? "white-piece" : "black-piece") chess-piece">
+                        @(Color == Color.White ? "♘" : "♞")
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public bool IsVisible { get; set; }
+
+    [Parameter]
+    public Color Color { get; set; }
+
+    [Parameter]
+    public EventCallback<PieceType> OnPieceSelected { get; set; }
+
+    private async Task OnSelect(PieceType piece)
+    {
+        await OnPieceSelected.InvokeAsync(piece);
+    }
+}

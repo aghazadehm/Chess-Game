@@ -1,0 +1,49 @@
+@using Chess.Blazor.Server.Models
+@using Chess.Domain.Enums
+
+<div class="chess-card">
+    <h3>Game Status</h3>
+
+    <div class="turn-indicator">
+        <div class="color-dot @(Info.CurrentTurn == Color.White ? "white" : "black")"></div>
+        <span>@(Info.CurrentTurn == Color.White ? "White" : "Black") to move</span>
+    </div>
+
+    <div>
+        <span class="status-badge @GetStatusClass(Info.Status)">
+            @GetStatusText(Info.Status)
+        </span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Info.ResultDescription))
+    {
+        <p style="margin-top: 12px; color: #2e7d32; font-weight: 600;">@Info.ResultDescription</p>
+    }
+
+    <p style="margin-top: 8px; color: #666; font-size: 0.9rem;">Move @Info.MoveNumber</p>
+</div>
+
+@code {
+    [Parameter]
+    public GameInfoViewModel Info { get; set; } = new();
+
+    private static string GetStatusClass(GameStatus status) => status switch
+    {
+        GameStatus.InProgress => "in-progress",
+        GameStatus.Check => "check",
+        GameStatus.Checkmate or GameStatus.Stalemate or GameStatus.Draw or GameStatus.Resigned => "ended",
+        _ => "in-progress"
+    };
+
+    private static string GetStatusText(GameStatus status) => status switch
+    {
+        GameStatus.NotStarted => "Not started",
+        GameStatus.InProgress => "In progress",
+        GameStatus.Check => "Check!",
+        GameStatus.Checkmate => "Checkmate!",
+        GameStatus.Stalemate => "Stalemate!",
+        GameStatus.Draw => "Draw",
+        GameStatus.Resigned => "Resigned",
+        _ => status.ToString()
+    };
+}

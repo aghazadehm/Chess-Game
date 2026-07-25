@@ -1,0 +1,39 @@
+@using Chess.Blazor.Server.Models
+
+<div class="chess-card">
+    <h3>Move History</h3>
+
+    @if (Info.MoveHistory.Count == 0)
+    {
+        <p style="color: #999;">No moves yet.</p>
+    }
+    else
+    {
+        <div class="move-history">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>White</th>
+                        <th>Black</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var move in Info.MoveHistory)
+                    {
+                        <tr>
+                            <td>@move.MoveNumber</td>
+                            <td>@move.WhiteMove</td>
+                            <td>@(move.BlackMove ?? "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public GameInfoViewModel Info { get; set; } = new();
+}
